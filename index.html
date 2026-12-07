@@ -1,0 +1,645 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MedFlow Studio</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Condensed:wght@500;600&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&display=swap" rel="stylesheet">
+<style>
+/* VOICE: clinico, quieto, preciso — un prontuario di reparto che scrivi tu mentre studi.
+   IDEA: schede a indice con il bordo colorato per tipo (patologia, sintomo, farmaco, argomento) e percorsi come alberi decisionali.
+   PICTURE: lo strumento stesso — elenco, scheda e mappa del percorso, aperti subito.
+   COLOUR+TYPE: carta bianca, cornice inchiostro #141a2e, cobalto per l'azione, rosso solo per le red flag; IBM Plex Sans / Condensed.
+   LAYOUT: barra laterale sopra 900px, barra in alto e schede in basso sul telefono. */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f131c);--bg2:light-dark(#f3f5f8,#161b27);--ink:light-dark(#141a2e,#e7eaf2);--mute:light-dark(#5b6378,#9aa3b8);--line:light-dark(#e1e5ec,#262d3d);--acc:light-dark(#2448c8,#8aa4ff);--accbg:light-dark(#e9eefe,#1c2645);--red:light-dark(#c8102e,#ff7a8a);--redbg:light-dark(#fdecef,#3a1820);--pat:light-dark(#2448c8,#8aa4ff);--sin:light-dark(#7a3ad6,#c3a2ff);--far:light-dark(#0a7f6f,#5fd6c3);--tem:light-dark(#a85f06,#f3b35c);--frame:#141a2e}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:80px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "IBM Plex Sans",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"IBM Plex Sans Condensed","IBM Plex Sans",sans-serif;font-weight:600;line-height:1.1;margin:0;text-wrap:balance}
+a{color:inherit}button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.t-pat{--tc:var(--pat)}.t-sin{--tc:var(--sin)}.t-far{--tc:var(--far)}.t-tem{--tc:var(--tem)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.shell{display:grid;grid-template-columns:260px minmax(0,1fr);min-height:100vh}
+.side{background:var(--frame);color:#dfe4f2;position:sticky;top:0;height:100vh;overflow:auto;padding:22px 16px;display:flex;flex-direction:column;gap:18px}
+.brand{display:flex;align-items:center;gap:10px;text-decoration:none;color:#fff}
+.brand svg{flex:none}.brand b{font:600 21px/1 "IBM Plex Sans Condensed",sans-serif;letter-spacing:.2px}.brand small{display:block;font-size:12px;color:#9aa6c6;margin-top:3px}
+.search{position:relative}.search input{width:100%;height:44px;border-radius:10px;border:1px solid #2d3756;background:#1d2540;color:#fff;padding:0 12px 0 38px;font-size:16px}
+.search svg{position:absolute;left:12px;top:13px;color:#8a96b8}
+.side .search input::placeholder{color:#8a96b8}
+.nav{display:flex;flex-direction:column;gap:2px}.nav a{display:flex;align-items:center;gap:10px;padding:10px 10px;border-radius:9px;text-decoration:none;color:#c9d1e8;font-weight:500}
+.nav a:hover{background:#1d2540}.nav a.on{background:#2a3560;color:#fff}.nav a i{width:9px;height:9px;border-radius:2px;background:var(--tc,#8a96b8);flex:none}.nav a span{margin-left:auto;font-size:13px;color:#8a96b8}
+.side .new{height:44px;border-radius:10px;border:0;background:#fff;color:var(--frame);font-weight:600}
+.sync{margin-top:auto;font-size:13px;color:#9aa6c6;display:flex;gap:8px;align-items:center}.sync i{width:8px;height:8px;border-radius:50%;background:#e0b341;flex:none}.sync.ok i{background:#4fd1a5}.sync.err i{background:#ff6b7f}
+.top,.tabs{display:none}
+main{padding:clamp(20px,3.5vw,48px) clamp(16px,4vw,56px) 80px;max-width:1080px;width:100%}
+@media(max-width:900px){.shell{display:block}.side{display:none}
+ .top{display:flex;gap:10px;align-items:center;position:sticky;top:0;z-index:20;background:var(--frame);padding:10px 12px}
+ .top .brand b{font-size:18px}.top .brand small{display:none}.top .search{flex:1}.top .search input{height:42px}
+ .top .plus{width:42px;height:42px;border-radius:10px;border:0;background:#fff;color:var(--frame);font-size:22px;line-height:1;flex:none}
+ .tabs{display:grid;grid-template-columns:repeat(5,1fr);position:fixed;bottom:0;left:0;right:0;z-index:20;background:var(--bg);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+ .tabs a{display:flex;flex-direction:column;align-items:center;gap:3px;padding:9px 2px 8px;font-size:12px;text-decoration:none;color:var(--mute)}
+ .tabs a i{width:22px;height:4px;border-radius:2px;background:var(--tc,var(--mute));opacity:.35}.tabs a.on{color:var(--ink);font-weight:600}.tabs a.on i{opacity:1}
+ main{padding-bottom:110px}}
+</style>
+<div class="shell">
+ <aside class="side" aria-label="Navigazione">
+  <a class="brand" href="#"><svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><rect width="34" height="34" rx="9" fill="#2448c8"/><path d="M6 18h6l3-8 4 15 3-7h6" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span><b>MedFlow Studio</b><small>Il tuo prontuario di studio</small></span></a>
+  <label class="search"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input id="q1" type="search" placeholder="Cerca patologie, farmaci, reperti…" autocomplete="off" aria-label="Cerca"></label>
+  <button class="new" data-act="new">+ Nuova scheda</button>
+  <nav class="nav" id="nav"></nav>
+  <div class="sync" id="sync"><i></i><span>Caricamento…</span></div>
+ </aside>
+ <div>
+  <header class="top"><a class="brand" href="#"><svg width="30" height="30" viewBox="0 0 34 34" aria-hidden="true"><rect width="34" height="34" rx="9" fill="#2448c8"/><path d="M6 18h6l3-8 4 15 3-7h6" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></a><label class="search"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input id="q2" type="search" placeholder="Cerca…" autocomplete="off" aria-label="Cerca"></label><button class="plus" data-act="new" aria-label="Nuova scheda">+</button></header>
+  <main id="main"><p style="color:var(--mute)">Caricamento delle schede…</p></main>
+ </div>
+</div>
+<nav class="tabs" id="tabs"></nav>
+
+<style>
+.eyebrow{font-size:13px;color:var(--mute);margin:0 0 6px}
+.h1{font-size:clamp(30px,4.4vw,46px);margin:0 0 10px}
+.lead{color:var(--mute);max-width:62ch;margin:0 0 24px}
+.btn{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--bg);font-weight:500;text-decoration:none}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:#fff}.btn.dan{color:var(--red);border-color:color-mix(in srgb,var(--red) 40%,transparent)}
+.btn.sm{min-height:36px;padding:0 12px;font-size:14px}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:99px;font-size:13px;background:var(--bg2);border:1px solid var(--line);text-decoration:none;white-space:nowrap}
+.chip.ty{color:var(--tc);border-color:color-mix(in srgb,var(--tc) 35%,transparent);background:color-mix(in srgb,var(--tc) 9%,var(--bg));font-weight:600}
+.chip.warn{color:var(--tem);border-color:color-mix(in srgb,var(--tem) 40%,transparent)}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.card{border:1px solid var(--line);border-radius:14px;padding:18px;background:var(--bg)}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px}
+.sh{font-size:20px;margin:34px 0 12px}
+.rows{display:flex;flex-direction:column;border-top:1px solid var(--line)}
+.row{display:grid;grid-template-columns:4px minmax(0,1fr) auto;gap:4px 14px;padding:13px 4px 13px 0;border-bottom:1px solid var(--line);text-decoration:none;align-items:center}
+.row::before{content:"";grid-row:1/3;align-self:stretch;background:var(--tc);border-radius:2px}
+.row:hover .rt{color:var(--acc)}.rt{font-weight:600}.rs{grid-column:2;font-size:14px;color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rm{grid-row:1/3;grid-column:3;display:flex;gap:8px;align-items:center;font-size:13px;color:var(--mute)}
+.dot{width:10px;height:10px;border-radius:50%;flex:none;border:2px solid var(--mute)}.dot.in-studio{border-color:var(--tem);background:color-mix(in srgb,var(--tem) 40%,transparent)}.dot.ripassata{border-color:var(--far);background:var(--far)}
+.fl{font-size:12px;padding:1px 7px;border-radius:5px;background:var(--accbg);color:var(--acc);font-weight:600}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:12px;margin:0 0 8px}
+.stat{padding:14px 16px;border-radius:12px;background:var(--bg2)}.stat b{display:block;font:600 clamp(26px,3vw,34px)/1.1 "IBM Plex Sans Condensed",sans-serif}.stat span{font-size:14px;color:var(--mute)}
+.bar{display:flex;height:12px;border-radius:6px;overflow:hidden;background:var(--bg2);margin:14px 0 6px}.bar i{display:block}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;color:var(--mute)}.legend span{display:inline-flex;gap:6px;align-items:center}
+.filters{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 18px}
+.filters button.chip{cursor:pointer;min-height:34px}.filters button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+select.sel{height:36px;border-radius:9px;border:1px solid var(--line);background:var(--bg);padding:0 8px;font-size:14px}
+.empty{padding:28px;border:1px dashed var(--line);border-radius:14px;color:var(--mute);text-align:center}
+.disc{font-size:13px;color:var(--mute);margin-top:40px;max-width:70ch}
+</style>
+
+<style>
+.ehead{border-left:5px solid var(--tc);padding:2px 0 4px 18px;margin-bottom:18px}
+.ehead .h1{margin:10px 0 6px}
+.meta{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;margin:14px 0 0}
+.meta .src{font-size:14px;color:var(--mute)}
+.tbar{display:flex;gap:4px;border-bottom:1px solid var(--line);margin:20px 0 22px;overflow-x:auto}
+.tbar button{border:0;background:none;padding:12px 14px;font-weight:500;color:var(--mute);border-bottom:3px solid transparent;white-space:nowrap;min-height:44px;flex:none;font-size:15px}
+.tbar button.on{color:var(--ink);border-bottom-color:var(--tc,var(--acc))}
+.toc{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px;margin-bottom:8px}.toc button{flex:none;border:1px solid var(--line);background:var(--bg2);border-radius:99px;padding:5px 12px;font-size:14px}
+.sec{padding:18px 0 6px;border-bottom:1px solid var(--line)}.sec h2{font-size:22px;margin:0 0 10px}
+.md{max-width:76ch}.md p{margin:0 0 12px}.md ul,.md ol{margin:0 0 12px;padding-left:22px}.md li{margin:0 0 6px}.md b{font-weight:600}
+.red{border-left:4px solid var(--red);background:var(--redbg);padding:10px 14px;border-radius:0 10px 10px 0;margin:10px 0 12px}
+.red::before{content:"Red flag";display:block;font-size:12px;font-weight:600;color:var(--red);margin-bottom:2px}
+.note{border-left:4px solid var(--acc);background:var(--accbg);padding:10px 14px;border-radius:0 10px 10px 0;margin:10px 0 12px}
+.lk{color:var(--tc,var(--acc));text-decoration:none;font-weight:600;border-bottom:1.5px solid color-mix(in srgb,var(--tc,var(--acc)) 35%,transparent)}
+.lk:hover{border-bottom-color:currentColor}.lk.miss{color:var(--red);border-bottom-style:dashed;font-weight:500}
+.links{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:16px;margin-top:30px}
+.links h3{font-size:17px;margin:0 0 10px}
+.sum{border:1px solid color-mix(in srgb,var(--tc,var(--acc)) 30%,var(--line));background:color-mix(in srgb,var(--tc,var(--acc)) 6%,var(--bg));border-radius:14px;padding:14px 18px 4px;margin:0 0 10px;max-width:80ch}
+.sum>b{display:block;font-size:13px;color:var(--tc,var(--acc));margin-bottom:6px}
+.md h3.mh{font-size:21px;margin:26px 0 10px}.md h3.mh:first-child{margin-top:4px}
+.long{font-size:17px;line-height:1.7;max-width:68ch}.long li{margin-bottom:8px}
+.why{border-left:4px solid var(--sin);background:color-mix(in srgb,var(--sin) 8%,var(--bg));padding:8px 12px;border-radius:0 10px 10px 0;margin:10px 0 4px;font-size:15px}
+.why b{display:block;font-size:12px;color:var(--sin)}
+.gal{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:18px}
+.gal figure{margin:0;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--bg)}
+.gal button{display:block;width:100%;padding:0;border:0;background:#0b0e14;cursor:zoom-in}.gal img{display:block;width:100%;height:auto}
+.gal figcaption{padding:10px 14px;font-size:14px;color:var(--mute)}
+.zoom .box{width:min(1100px,100%);padding:12px}.zoom img{width:100%;height:auto;display:block;border-radius:8px}
+.imgE{display:grid;grid-template-columns:120px minmax(0,1fr) 38px;gap:12px;align-items:center;border:1px solid var(--line);border-radius:12px;padding:10px;margin:0 0 10px}
+.imgE img{width:120px;height:80px;object-fit:cover;border-radius:8px;background:#0b0e14}
+</style>
+
+<style>
+.map{padding-bottom:8px}
+.branch{position:relative}
+.kids{margin:10px 0 0 14px;padding-left:16px;border-left:2px solid var(--line);display:flex;flex-direction:column;gap:14px}
+.blab{display:inline-block;font-size:13px;font-weight:600;margin:0 0 6px;padding:3px 10px;border-radius:7px;background:var(--bg2);border:1px solid var(--line);position:relative}
+.blab::before{content:"";position:absolute;left:-18px;top:50%;width:16px;border-top:2px solid var(--line)}
+.node{border:1px solid var(--line);border-top:4px solid var(--nk);border-radius:12px;padding:12px 14px;background:var(--bg);max-width:760px;scroll-margin-top:90px}
+.node.hl{box-shadow:0 0 0 3px color-mix(in srgb,var(--acc) 45%,transparent)}
+.k-domanda{--nk:var(--tem)}.k-ipotesi{--nk:var(--sin)}.k-azione{--nk:var(--far)}.k-urgenza{--nk:var(--red)}
+.nstep{font-size:12px;font-weight:600;color:var(--nk);margin-bottom:4px}
+.node h3{font-size:17px;margin:0 0 6px}.node p{margin:0 0 8px;font-size:15px;color:var(--mute)}
+.more{border:0;background:none;color:var(--acc);font-weight:600;padding:6px 0;min-height:36px}
+.ndet{border-top:1px solid var(--line);margin-top:8px;padding-top:10px;font-size:15px}
+.ref{border:1px dashed var(--line);background:var(--bg2);border-radius:10px;padding:8px 12px;text-align:left;font-size:14px}
+.wiz .node{max-width:none;padding:18px 20px}.wiz .node h3{font-size:22px}
+.crumbs{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:13px;color:var(--mute);margin-bottom:14px}
+.crumbs button{border:0;background:none;padding:2px 0;color:var(--acc);font-size:13px}
+.opts{display:flex;flex-direction:column;gap:10px;margin:16px 0}
+.opt{text-align:left;border:1px solid var(--line);border-left:5px solid var(--acc);border-radius:12px;padding:14px 16px;background:var(--bg);font-weight:600;min-height:52px}
+.opt:hover{background:var(--accbg)}
+.klegend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;color:var(--mute);margin:-6px 0 16px}.klegend span{display:inline-flex;gap:6px;align-items:center}.klegend i{width:14px;height:4px;border-radius:2px;background:var(--nk)}
+</style>
+
+<style>
+.ed label.f{display:flex;flex-direction:column;gap:5px;font-size:14px;font-weight:500;color:var(--mute)}
+.ed input[type=text],.ed select,.ed textarea{width:100%;border:1px solid var(--line);border-radius:9px;background:var(--bg);padding:9px 11px;font-size:16px;color:var(--ink)}
+.ed textarea{min-height:110px;resize:vertical;line-height:1.5;font-family:"IBM Plex Sans",sans-serif}
+.ed .g{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:14px;margin-bottom:14px}
+.ed .chk{display:flex;gap:10px;align-items:center;font-size:15px;min-height:44px}.ed .chk input{width:20px;height:20px}
+.secE{border:1px solid var(--line);border-radius:12px;padding:12px;margin:0 0 12px;background:var(--bg2)}
+.secE .hd{display:flex;gap:8px;align-items:center;margin-bottom:8px}.secE .hd input{font-weight:600}
+.ib{width:38px;height:38px;border-radius:8px;border:1px solid var(--line);background:var(--bg);flex:none}
+.edbar{position:sticky;bottom:0;z-index:10;display:flex;flex-wrap:wrap;gap:10px;padding:12px 0;background:var(--bg);border-top:1px solid var(--line);margin-top:20px}
+@media(max-width:900px){.edbar{bottom:60px}}
+.help{font-size:14px;color:var(--mute);background:var(--bg2);border-radius:10px;padding:10px 14px;margin:0 0 16px}
+.help code{font-size:13px;background:var(--bg);padding:1px 5px;border-radius:4px}
+.nodeE{border:1px solid var(--line);border-top:4px solid var(--nk);border-radius:12px;padding:14px;margin:0 0 14px}
+.nodeE .hd{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin-bottom:10px}
+.nodeE .hd b{font-size:14px}.startb{font-size:12px;font-weight:600;color:#fff;background:var(--acc);padding:2px 8px;border-radius:6px}
+.optE{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 38px;gap:8px;margin:0 0 8px}
+@media(max-width:600px){.optE{grid-template-columns:minmax(0,1fr) 38px}.optE select{grid-column:1}}
+.banner{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:12px 14px;border-radius:12px;background:var(--accbg);margin:0 0 16px}
+.modal{position:fixed;inset:0;z-index:50;background:rgba(10,14,26,.55);display:flex;align-items:flex-start;justify-content:center;padding:8vh 14px 14px}
+.modal .box{width:min(560px,100%);max-height:84vh;overflow:auto;background:var(--bg);border-radius:16px;padding:20px;box-shadow:0 20px 60px rgba(0,0,0,.35)}
+.modal h2{font-size:22px;margin:0 0 12px}
+.pick{display:flex;flex-direction:column;gap:2px;margin-top:10px}.pick button{display:flex;gap:10px;align-items:center;text-align:left;border:0;background:none;padding:10px;border-radius:9px;min-height:44px}.pick button:hover{background:var(--bg2)}
+.pick i{width:4px;align-self:stretch;border-radius:2px;background:var(--tc)}
+.toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);z-index:60;background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:15px}
+.hit mark{background:color-mix(in srgb,var(--tem) 30%,transparent);color:inherit;border-radius:3px}
+</style>
+
+<style>
+.go{min-height:52px;font-size:17px;margin:14px 0 0}
+.dd{margin:14px 0 0;border:1px solid var(--line);border-radius:12px;background:var(--bg)}.dd summary{list-style:none;display:flex;align-items:center;gap:10px;min-height:52px;padding:0 16px;font:600 19px "IBM Plex Sans Condensed",sans-serif;cursor:pointer}.dd summary::-webkit-details-marker{display:none}.dd summary>span:first-child{flex:1}.dd summary::after{content:"▾";color:var(--mute)}.dd[open] summary::after{content:"▴"}.ddc{font:500 14px "IBM Plex Sans",sans-serif;color:var(--mute)}.dd .rows{border-top:1px solid var(--line)}.ddn{margin:0;padding:12px 16px;color:var(--mute);font-size:15px}
+@media(max-width:600px){.go{width:100%;justify-content:center}}
+.wd{margin:10px 0 0}.wd summary{cursor:pointer;color:var(--acc);font-weight:600;min-height:44px;display:flex;align-items:center}
+.qk{display:flex;flex-wrap:wrap;gap:10px;margin:26px 0 0}.qk a{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border:1px solid var(--line);border-radius:10px;text-decoration:none;font-weight:500}
+</style>
+<script>
+{
+const TYPES={patologia:{l:'Patologia',p:'Patologie',r:'patologie',c:'t-pat'},sintomo:{l:'Sintomo',p:'Sintomi',r:'sintomi',c:'t-sin'},farmaco:{l:'Farmaco',p:'Farmaci',r:'farmaci',c:'t-far'},tema:{l:'Argomento',p:'Argomenti',r:'argomenti',c:'t-tem'}};
+const ROUTE2TYPE=Object.fromEntries(Object.entries(TYPES).map(([k,v])=>[v.r,k]));
+const TEMPL={patologia:['Definizione e classificazione','Eziologia','Clinica','Diagnosi','Diagnosi differenziale','Terapia','Complicanze','Perle e trappole'],sintomo:['Inquadramento','Cosa fare subito','Se trovi X → Pensa a Y','Cause','Red flags'],farmaco:['Classe e meccanismo','Indicazioni','Posologia','Aggiustamenti (rene, fegato, anziano)','Controindicazioni','Interazioni','Effetti avversi','Monitoraggio'],tema:['Concetti chiave','Approfondimento']};
+const KINDS={domanda:'Domanda',ipotesi:'Ipotesi',azione:'Azione',urgenza:'Urgenza'};
+const STATUS={'da-studiare':'Da studiare','in-studio':'In studio','ripassata':'Ripassata'};
+const ORIGIN={medflow:'Importata da MedFlow (Gemini)',claude:'Bozza precompilata',user:'Scheda tua'};
+const LS_FAV='medflow2_fav',LS_REC='medflow2_rec';
+const getL=k=>{try{const a=JSON.parse(localStorage.getItem(k)||'[]');return Array.isArray(a)?a:[]}catch(e){return[]}};
+const setL=(k,a)=>{try{localStorage.setItem(k,JSON.stringify(a))}catch(e){}};
+const isFav=id=>getL(LS_FAV).includes(id);
+const LS_USER='medflow2_user',LS_DRAFT='medflow2_draft_';
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const norm=s=>String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase();
+const slug=s=>norm(s).replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,60)||'scheda';
+const clone=o=>JSON.parse(JSON.stringify(o));
+const csv=a=>(a||[]).join(', ');
+const uncsv=s=>String(s||'').split(',').map(x=>x.trim()).filter(Boolean);
+
+let BASE=new Map(),USER=new Map(),ALL=[],BYID=new Map(),BACK=new Map(),WANT=new Map();
+const S={route:'',q:'',mode:'scheda',wiz:null,fArea:'',fStatus:'',open:new Set(),draft:null,etab:'contenuto',lastTa:null,hl:null};
+const SYNC={mode:'local',col:null};
+
+/* ---------- dati ---------- */
+function linkIds(e){const t=JSON.stringify([e.summary,e.ratio,e.sections,e.flow,e.images]);const out=new Set();for(const m of t.matchAll(/\[\[([a-z0-9\-]+)/gi))out.add(m[1].toLowerCase());out.delete(e.id);return out}
+function rebuild(){
+  const m=new Map(BASE);
+  for(const[id,d]of USER){if(d&&d.deleted)m.delete(id);else if(d&&d.title)m.set(id,{...d,id})}
+  ALL=[...m.values()].sort((a,b)=>a.title.localeCompare(b.title,'it'));
+  BYID=new Map(ALL.map(e=>[e.id,e]));BACK=new Map();WANT=new Map();
+  for(const e of ALL){
+    e._out=linkIds(e);
+    for(const t of e._out){if(BYID.has(t)){if(!BACK.has(t))BACK.set(t,new Set());BACK.get(t).add(e.id)}else{if(!WANT.has(t))WANT.set(t,new Set());WANT.get(t).add(e.id)}}
+    const fl=e.flow?Object.values(e.flow.nodes).map(n=>[n.title,n.text,n.detail,n.red,n.why].join(' ')).join(' '):'';
+    e._h={t:norm(e.title+' '+(e.short||'')),k:norm(csv(e.keys)+' '+(e.sub||'')),m:norm(csv(e.areas)+' '+csv(e.tags)),b:norm((e.summary||'')+' '+(e.ratio||'')+' '+e.sections.map(s=>s.h+' '+s.b).join(' ')+' '+fl)};
+  }
+}
+function setSync(t,c){const el=$('#sync');el.className='sync '+(c||'');el.lastChild.textContent=t}
+function loadLocal(){try{const o=JSON.parse(localStorage.getItem(LS_USER)||'{}');USER=new Map(Object.entries(o))}catch(e){USER=new Map()}}
+function saveLocal(){try{localStorage.setItem(LS_USER,JSON.stringify(Object.fromEntries(USER)))}catch(e){}}
+async function putDoc(id,doc){
+  doc.updatedAt=Date.now();USER.set(id,doc);rebuild();
+  if(SYNC.mode==='db'){setSync('Salvataggio…');try{await SYNC.col.doc(id).set(doc);setSync('Sincronizzato su tutti i dispositivi','ok')}catch(e){saveLocal();setSync(e&&e.code==='quota_exceeded'?'Archivio pieno: salvato solo qui':'Salvato solo su questo dispositivo','err')}}
+  else saveLocal();
+}
+async function delDoc(id){
+  USER.delete(id);rebuild();
+  if(SYNC.mode==='db'){try{await SYNC.col.doc(id).delete();setSync('Sincronizzato su tutti i dispositivi','ok')}catch(e){setSync('Errore di sincronizzazione','err')}}
+  else saveLocal();
+}
+async function initDb(){
+  if(!window.claude||!window.claude.use){setSync('Salvato solo su questo dispositivo');return}
+  try{
+    const[db,user]=await Promise.all([claude.use('db'),claude.use('user')]);
+    const uid=db&&user?await user.id():null;
+    if(!uid){setSync('Salvato solo su questo dispositivo');return}
+    SYNC.col=db.collection('data/users/'+uid);
+    const local=new Map(USER);let first=true;
+    const timer=setTimeout(()=>setSync('Archivio non raggiungibile: le modifiche restano qui','err'),10000);
+    SYNC.col.onSnapshot(async snap=>{
+      if(!snap.metadata.fromCache)clearTimeout(timer);
+      const m=new Map();snap.docs.forEach(d=>m.set(d.id,clone(d.data())));
+      USER=m;SYNC.mode='db';setSync('Sincronizzato su tutti i dispositivi','ok');rebuild();refresh(true);
+      if(first&&!snap.metadata.fromCache){first=false;
+        for(const[id,d]of local){const r=m.get(id);if(!r||(d.updatedAt||0)>(r.updatedAt||0)){try{await SYNC.col.doc(id).set(d)}catch(e){}}}
+        try{localStorage.removeItem(LS_USER)}catch(e){}
+      }
+    },()=>{clearTimeout(timer);SYNC.mode='local';setSync('Sincronizzazione interrotta: salvo qui','err')});
+  }catch(e){setSync('Salvato solo su questo dispositivo')}
+}
+
+/* ---------- markup ---------- */
+function inl(s){
+  s=esc(s);
+  s=s.replace(/\[\[([a-z0-9\-]+)(?:\|([^\]]+))?\]\]/gi,(m,id,lab)=>{id=id.toLowerCase();const e=BYID.get(id);
+    if(e)return `<a class="lk ${TYPES[e.type].c}" href="#s-${id}">${lab||esc(e.short||e.title)}</a>`;
+    return `<a class="lk miss" href="#crea-${id}" title="Scheda non ancora scritta: tocca per crearla">${lab||id.replace(/-/g,' ')}</a>`});
+  s=s.replace(/\*\*(.+?)\*\*/g,'<b>$1</b>');
+  s=s.replace(/(^|[\s(])\*([^*\s][^*]*?)\*(?=[\s).,;:!?]|$)/g,'$1<i>$2</i>');
+  return s;
+}
+function md(src){
+  let h='',list=null,para=[];
+  const close=()=>{if(list){h+=`</${list}>`;list=null}},flush=()=>{if(para.length){h+=`<p>${para.map(inl).join('<br>')}</p>`;para=[]}};
+  for(const raw of String(src||'').split('\n')){const l=raw.trimEnd();let m;
+    if(!l.trim()){flush();close();continue}
+    if(m=l.match(/^\s*[-•]\s+(.*)/)){flush();if(list!=='ul'){close();h+='<ul>';list='ul'}h+=`<li>${inl(m[1])}</li>`;continue}
+    if(m=l.match(/^\s*\d+[.)]\s+(.*)/)){flush();if(list!=='ol'){close();h+='<ol>';list='ol'}h+=`<li>${inl(m[1])}</li>`;continue}
+    if(m=l.match(/^##\s+(.*)/)){flush();close();h+=`<h3 class="mh">${inl(m[1])}</h3>`;continue}
+    if(m=l.match(/^!!\s*(.*)/)){flush();close();h+=`<div class="red">${inl(m[1])}</div>`;continue}
+    if(m=l.match(/^>\s*(.*)/)){flush();close();h+=`<div class="note">${inl(m[1])}</div>`;continue}
+    close();para.push(l);
+  }
+  flush();close();return h;
+}
+const plain=s=>String(s||'').replace(/\[\[[a-z0-9\-]+\|([^\]]+)\]\]/gi,'$1').replace(/\[\[([a-z0-9\-]+)\]\]/gi,(m,id)=>BYID.get(id)?.short||id.replace(/-/g,' ')).replace(/\*\*|^[-!>]+\s*/gm,'');
+
+function imgSrc(im){if(im.file&&/^img\/[a-z0-9\-]+\.(svg|png|jpe?g|webp)$/.test(im.file))return im.file;if(im.url&&/^\/_blob\/[^\s"'<>]+$/.test(im.url))return im.url;if(im.id&&/^[A-Za-z0-9_.:\-]+$/.test(im.id))return '/_blob/'+im.id;return ''}
+function gallery(imgs){return `<div class="gal">${imgs.map((im,i)=>{const src=imgSrc(im);return src?`<figure><button data-act="zoom" data-src="${esc(src)}" data-cap="${esc(im.caption)}" aria-label="Ingrandisci"><img src="${esc(src)}" alt="${esc(im.caption||'Immagine')}" loading="lazy"></button>${im.caption?`<figcaption>${esc(im.caption)}</figcaption>`:''}</figure>`:''}).join('')}</div>`}
+/* ---------- componenti ---------- */
+const tchip=e=>`<span class="chip ty ${TYPES[e.type].c}">${TYPES[e.type].l}</span>`;
+function row(e){return `<a class="row ${TYPES[e.type].c}" href="#s-${e.id}"><span class="rt">${esc(e.title)}</span><span class="rs">${esc(e.sub||csv(e.areas))}</span><span class="rm">${e.flow?'<span class="fl">Percorso</span>':''}<span class="dot ${esc(e.status)}" title="${esc(STATUS[e.status]||'')}"></span></span></a>`}
+function rows(list,emptyMsg){return list.length?`<div class="rows">${list.map(row).join('')}</div>`:`<div class="empty">${emptyMsg||'Nessuna scheda.'}</div>`}
+function navHTML(on){
+  const c=t=>ALL.filter(e=>e.type===t).length;
+  const items=[['','Studio',''],...Object.entries(TYPES).map(([k,v])=>[v.r,v.p,v.c,c(k)]),['percorsi','Percorsi','',ALL.filter(e=>e.flow).length],['backup','Backup','']];
+  $('#nav').innerHTML=items.map(([r,l,cl,n])=>`<a href="#${r}" class="${cl} ${on===r?'on':''}"><i></i>${l}${n!==undefined&&n!==''?`<span>${n}</span>`:''}</a>`).join('');
+  const tabs=[['','Studio',''],['patologie','Patologie','t-pat'],['sintomi','Sintomi','t-sin'],['farmaci','Farmaci','t-far'],['percorsi','Percorsi','']];
+  $('#tabs').innerHTML=tabs.map(([r,l,cl])=>`<a href="#${r}" class="${cl} ${on===r?'on':''}"><i></i>${l}</a>`).join('');
+}
+function toast(t){const d=document.createElement('div');d.className='toast';d.textContent=t;document.body.appendChild(d);setTimeout(()=>d.remove(),2200)}
+function modal(html){closeModal();const m=document.createElement('div');m.className='modal';m.id='modal';m.innerHTML=`<div class="box" role="dialog" aria-modal="true">${html}</div>`;m.addEventListener('click',ev=>{if(ev.target===m)closeModal()});document.body.appendChild(m);return m}
+function closeModal(){$('#modal')?.remove()}
+
+/* ---------- viste ---------- */
+function dd(k,t,n,inner){const o=getL('medflow2_dd').includes(k);return `<details class="dd" data-k="${k}"${o?' open':''}><summary><span>${t}</span><span class="ddc">${n}</span></summary>${inner}</details>`}
+function vHome(){
+  const n=ALL.length,st={'da-studiare':0,'in-studio':0,'ripassata':0};ALL.forEach(e=>st[e.status in st?e.status:'da-studiare']++);
+  const unver=ALL.filter(e=>!e.verified).length,flows=ALL.filter(e=>e.flow).length;
+  const pct=k=>(st[k]/n*100).toFixed(1)+'%';
+  const want=[...WANT.entries()].sort((a,b)=>b[1].size-a[1].size);
+  const recent=[...USER.entries()].filter(([id,d])=>!d.deleted&&BYID.has(id)).sort((a,b)=>(b[1].updatedAt||0)-(a[1].updatedAt||0)).slice(0,6).map(([id])=>BYID.get(id));
+  const urg=ALL.filter(e=>(e.tags||[]).includes('urgenza'));
+  const areas=[...new Set(ALL.flatMap(e=>e.areas||[]))].sort((a,b)=>a.localeCompare(b,'it'));
+  const favL=getL(LS_FAV).map(x=>BYID.get(x)).filter(Boolean),lastL=getL(LS_REC).filter(x=>!favL.some(f=>f.id===x)).map(x=>BYID.get(x)).filter(Boolean).slice(0,6);
+  return `<h1 class="h1" style="font-size:clamp(28px,4vw,40px)">Prontuario</h1>${dd('fav','Preferite',favL.length,favL.length?rows(favL):'<p class="ddn">Nessuna ancora: tocca ☆ Preferita dentro una scheda.</p>')}${dd('urg','Urgenze',urg.length,rows(urg))}${lastL.length?`<h2 class="sh">Ultime aperte</h2>${rows(lastL)}`:''}
+  <div class="qk"><a href="#argomenti">Argomenti</a><a href="#percorsi">Percorsi</a><a href="#backup">Backup</a></div>
+  <h2 class="sh">Studio</h2><div class="stats"><div class="stat"><b>${n}</b><span>schede</span></div><div class="stat"><b>${flows}</b><span>percorsi diagnostici</span></div><div class="stat"><b>${st.ripassata}</b><span>ripassate</span></div><div class="stat"><b>${unver}</b><span>da verificare sulle fonti</span></div></div>
+  <div class="bar" aria-hidden="true"><i style="width:${pct('ripassata')};background:var(--far)"></i><i style="width:${pct('in-studio')};background:var(--tem)"></i></div>
+  <div class="legend"><span><span class="dot ripassata"></span>Ripassate ${st.ripassata}</span><span><span class="dot in-studio"></span>In studio ${st['in-studio']}</span><span><span class="dot"></span>Da studiare ${st['da-studiare']}</span></div>
+  <div class="grid2" style="margin-top:28px">
+   <section class="card"><h2 style="font-size:20px;margin-bottom:6px">Schede da scrivere</h2><p style="color:var(--mute);font-size:14px;margin:0 0 12px">Collegamenti citati nelle tue schede che non hanno ancora una pagina: la tua lista di cose da studiare.</p>
+    ${want.length?`<div class="chips">${want.slice(0,24).map(([id,s])=>`<a class="chip" href="#crea-${esc(id)}" style="color:var(--red)">${esc(id.replace(/-/g,' '))} <span style="color:var(--mute)">${s.size}</span></a>`).join('')}</div>`:'<p style="margin:0;color:var(--mute)">Nessun collegamento vuoto. Scrivi <b>[[nome-scheda]]</b> nel testo per crearne uno.</p>'}</section>
+   <section class="card"><h2 style="font-size:20px;margin-bottom:10px">Modificate di recente</h2>${recent.length?rows(recent):'<p style="margin:0;color:var(--mute)">Le schede che modifichi o crei compariranno qui.</p>'}</section>
+  </div>
+  <h2 class="sh">Aree cliniche</h2><div class="chips">${areas.map(a=>`<a class="chip" href="#area-${slug(a)}">${esc(a)} <span style="color:var(--mute)">${ALL.filter(e=>(e.areas||[]).includes(a)).length}</span></a>`).join('')}</div>
+  <p class="disc">Strumento di studio personale. Le schede importate e quelle precompilate sono bozze: dosaggi, criteri e linee guida vanno controllati sulle fonti ufficiali (linee guida, scheda tecnica AIFA) prima di segnarle come verificate. Non sostituisce il giudizio clinico.</p>`;
+}
+function vList(type){
+  let list=ALL.filter(e=>e.type===type);const areas=[...new Set(list.flatMap(e=>e.areas||[]))].sort((a,b)=>a.localeCompare(b,'it'));
+  if(S.fArea)list=list.filter(e=>(e.areas||[]).includes(S.fArea));
+  if(S.fStatus)list=list.filter(e=>S.fStatus==='nv'?!e.verified:e.status===S.fStatus);
+  return `<p class="eyebrow">${list.length} schede</p><div style="display:flex;flex-wrap:wrap;gap:12px;align-items:end;justify-content:space-between;margin-bottom:18px"><h1 class="h1" style="margin:0">${TYPES[type].p}</h1><button class="btn pri" data-act="new" data-type="${type}">+ ${TYPES[type].l}</button></div>
+  <div class="filters"><button class="chip ${!S.fArea?'on':''}" data-act="farea" data-v="">Tutte le aree</button>${areas.map(a=>`<button class="chip ${S.fArea===a?'on':''}" data-act="farea" data-v="${esc(a)}">${esc(a)}</button>`).join('')}
+   <select class="sel" data-act="fstatus" aria-label="Filtra per stato"><option value="">Ogni stato</option>${Object.entries(STATUS).map(([k,v])=>`<option value="${k}" ${S.fStatus===k?'selected':''}>${v}</option>`).join('')}<option value="nv" ${S.fStatus==='nv'?'selected':''}>Da verificare</option></select></div>
+  ${rows(list,'Nessuna scheda con questi filtri.')}`;
+}
+function vArea(sl){
+  const a=[...new Set(ALL.flatMap(e=>e.areas||[]))].find(x=>slug(x)===sl)||sl;
+  const list=ALL.filter(e=>(e.areas||[]).includes(a));
+  return `<p class="eyebrow">Area clinica</p><h1 class="h1">${esc(a)}</h1>${Object.keys(TYPES).map(t=>{const l=list.filter(e=>e.type===t);return l.length?`<h2 class="sh">${TYPES[t].p}</h2>${rows(l)}`:''}).join('')||'<div class="empty">Nessuna scheda in quest\'area.</div>'}`;
+}
+function vFlows(){
+  const list=ALL.filter(e=>e.flow);
+  return `<p class="eyebrow">${list.length} percorsi</p><h1 class="h1">Percorsi diagnostici</h1><p class="lead">Alberi decisionali dal sintomo o dal reperto all'ipotesi. Puoi aggiungerne uno a qualsiasi scheda dalla scheda Percorso dell'editor.</p>
+  ${Object.keys(TYPES).map(t=>{const l=list.filter(e=>e.type===t);return l.length?`<h2 class="sh">${TYPES[t].p}</h2>${rows(l)}`:''}).join('')}`;
+}
+function vEntry(id){
+  const e=BYID.get(id);
+  if(!e)return `<h1 class="h1">Scheda non trovata</h1><p class="lead">La scheda «${esc(id)}» non esiste ancora.</p><a class="btn pri" href="#crea-${esc(id)}">Creala ora</a>`;
+  const T=TYPES[e.type],u=USER.get(id),isBase=BASE.has(id);
+  const imgs=e.images||[];
+  const modes=[['scheda','Scheda']];if(e.ratio)modes.push(['ragionamento','Ragionamento']);if(e.flow)modes.push(['mappa','Mappa'],['guidato','Guidato']);modes.push(['immagini','Immagini'+(imgs.length?' ('+imgs.length+')':'')]);
+  if(!modes.some(m=>m[0]===S.mode))S.mode='scheda';
+  let body='';
+  if(S.mode==='scheda'){
+    body=(e.summary?`<div class="sum"><b>In sintesi</b><div class="md">${md(e.summary)}</div></div>`:'')+(e.sections.length>2?`<div class="toc">${e.sections.map((s,i)=>`<button data-act="toc" data-i="${i}">${esc(s.h)}</button>`).join('')}</div>`:'')+
+      (e.sections.filter(s=>s.b.trim()).map((s,i)=>`<section class="sec" id="sec-${i}"><h2>${esc(s.h)}</h2><div class="md">${md(s.b)}</div></section>`).join('')||'<div class="empty">Scheda vuota: tocca Modifica per scriverla.</div>');
+    const out=[...e._out].filter(x=>BYID.has(x)).map(x=>BYID.get(x)),back=[...(BACK.get(id)||[])].map(x=>BYID.get(x));
+    const ch=l=>l.length?`<div class="chips">${l.map(x=>`<a class="chip ty ${TYPES[x.type].c}" href="#s-${x.id}">${esc(x.short||x.title)}</a>`).join('')}</div>`:'<p style="margin:0;color:var(--mute);font-size:14px">Nessuno.</p>';
+    body+=`<div class="links"><div class="card"><h3>Rimanda a</h3>${ch(out)}</div><div class="card"><h3>Citata in</h3>${ch(back)}</div></div>`;
+  }else if(S.mode==='ragionamento'){
+    body=`<div class="md long">${md(e.ratio)}</div>`;
+  }else if(S.mode==='immagini'){
+    body=imgs.length?gallery(imgs):`<div class="empty">Nessuna immagine. Aggiungine una da <a class="lk" href="#m-${id}">Modifica</a> → Immagini: ecografie, ECG, schemi o foto dei tuoi appunti.</div>`;
+  }else if(S.mode==='mappa'){
+    body=`<div class="klegend">${Object.entries(KINDS).map(([k,v])=>`<span class="k-${k}"><i></i>${v}</span>`).join('')}</div>`+mapHTML(e);
+  }else body=wizHTML(e);
+  return `<div class="${T.c}"><header class="ehead"><div class="chips">${tchip(e)}${(e.areas||[]).map(a=>`<a class="chip" href="#area-${slug(a)}">${esc(a)}</a>`).join('')}${e.verified?'<span class="chip" style="color:var(--far)">✓ Verificata</span>':'<span class="chip warn">Da verificare</span>'}</div>
+   <h1 class="h1">${esc(e.title)}</h1>${e.sub?`<p class="lead" style="margin:0">${esc(e.sub)}</p>`:''}${e.flow&&S.mode!=='guidato'?'<button class="btn pri go" data-act="start">Avvia percorso →</button>':''}
+   <div class="meta"><select class="sel" data-act="status" aria-label="Stato di studio">${Object.entries(STATUS).map(([k,v])=>`<option value="${k}" ${e.status===k?'selected':''}>${v}</option>`).join('')}</select>
+    <button class="btn sm" data-act="fav" aria-pressed="${isFav(e.id)}">${isFav(e.id)?'★ Preferita':'☆ Preferita'}</button><button class="btn sm" data-act="verify">${e.verified?'Segna da verificare':'Segna come verificata'}</button><a class="btn sm pri" href="#m-${id}">Modifica</a>
+    <span class="src">${e.source?'Fonte: '+esc(e.source)+' · ':''}${esc(u?(isBase?'Modificata da te':ORIGIN.user):ORIGIN[e.origin]||'')}${u&&u.updatedAt?' il '+new Date(u.updatedAt).toLocaleDateString('it-IT'):''}</span></div></header>
+  <div class="tbar" role="tablist">${modes.map(([k,l])=>`<button role="tab" class="${S.mode===k?'on':''}" data-act="mode" data-m="${k}">${l}</button>`).join('')}</div>
+  ${body}</div>`;
+}
+function mapHTML(e){
+  const f=e.flow,seen=new Set();
+  const rec=(nid,lab,d)=>{
+    const n=f.nodes[nid],L=lab?`<div class="blab">${inl(lab)}</div>`:'';
+    if(!n)return `<div class="branch">${L}<div class="ref">Nodo mancante</div></div>`;
+    if(seen.has(nid))return `<div class="branch">${L}<button class="ref" data-act="gonode" data-n="${esc(nid)}">↪ Vedi sopra: ${esc(plain(n.title))}</button></div>`;
+    seen.add(nid);const op=S.open.has(e.id+'/'+nid),has=n.detail||n.red||n.why;
+    let h=`<div class="branch">${L}<article class="node k-${esc(n.kind)} ${S.hl===nid?'hl':''}" id="node-${esc(nid)}"><div class="nstep">${KINDS[n.kind]||''}${n.step?' · '+esc(n.step):''}</div><h3>${inl(n.title)}</h3>${n.text?`<p>${inl(n.text)}</p>`:''}${has?`<button class="more" data-act="tnode" data-n="${esc(nid)}" aria-expanded="${op}">${op?'Nascondi dettagli':'Mostra dettagli'}</button>`:''}${op?`<div class="ndet md">${md(n.detail)}${n.red?`<div class="red">${inl(n.red)}</div>`:''}${n.why?`<div class="why"><b>Perché</b>${inl(n.why)}</div>`:''}</div>`:''}</article>`;
+    if(n.options.length&&d<16)h+=`<div class="kids">${n.options.map(o=>rec(o.to,o.label,d+1)).join('')}</div>`;
+    return h+'</div>';
+  };
+  return `<div class="map">${rec(f.start,'',0)}</div>`;
+}
+function wzd(n){
+  const d=n.detail?`<div class="ndet md">${md(n.detail)}</div>`:'',w=n.why?`<div class="why"><b>Perché</b>${inl(n.why)}</div>`:'';
+  if(n.kind==='domanda'&&n.options.length&&n.detail)return `<details class="wd"><summary>Esami e dettagli</summary>${d}${w}</details>`;
+  return d+w;
+}
+function wizHTML(e){
+  if(!S.wiz||S.wiz.id!==e.id)S.wiz={id:e.id,cur:e.flow.start,hist:[]};
+  const w=S.wiz,n=e.flow.nodes[w.cur]||e.flow.nodes[e.flow.start];
+  const trail=[...w.hist,w.cur].map((nid,i,a)=>{const x=e.flow.nodes[nid];const t=esc((x&&x.step)||(x&&KINDS[x.kind])||nid);return i<a.length-1?`<button data-act="wjump" data-i="${i}">${t}</button><span>›</span>`:`<span>${t}</span>`}).join('');
+  return `<div class="wiz"><div class="crumbs">${trail}</div>
+   <article class="node k-${esc(n.kind)}"><div class="nstep">${KINDS[n.kind]||''}${n.step?' · '+esc(n.step):''}</div><h3>${inl(n.title)}</h3>${n.text?`<p>${inl(n.text)}</p>`:''}${n.red?`<div class="red">${inl(n.red)}</div>`:''}${wzd(n)}</article>
+   ${n.options.length?`<div class="opts">${n.options.map(o=>`<button class="opt" data-act="wgo" data-to="${esc(o.to)}">${inl(o.label)} →</button>`).join('')}</div>`:'<div class="note" style="margin:16px 0">Fine del percorso.</div>'}
+   <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn" data-act="wback" ${w.hist.length?'':'disabled'}>← Indietro</button><button class="btn" data-act="wreset">Ricomincia</button></div></div>`;
+}
+function vSearch(){
+  const terms=norm(S.q).split(/\s+/).filter(Boolean);
+  const res=[];
+  for(const e of ALL){let sc=0,ok=true;
+    for(const t of terms){const h=e._h;let s=0;
+      const wb=(x,y)=>(' '+x).includes(' '+y);if(t.length<3){if(h.t.startsWith(t))s=100;else if(wb(h.t,t))s=60;else if(wb(h.k,t))s=40}else if(h.t.startsWith(t))s=100;else if(h.t.includes(t))s=60;else if(h.k.includes(t))s=40;else if(h.m.includes(t))s=20;else if(h.b.includes(t))s=5;
+      if(!s){ok=false;break}sc+=s}
+    if(ok)res.push([sc,e]);
+  }
+  res.sort((a,b)=>b[0]-a[0]||a[1].title.localeCompare(b[1].title,'it'));
+  const snip=e=>{const t=terms[terms.length-1];for(const s of e.sections){const p=plain(s.b),i=norm(p).indexOf(t);if(i>=0){const a=Math.max(0,i-60),txt=p.slice(a,i+t.length+90);const j=norm(txt).indexOf(t);return `<b>${esc(s.h)}:</b> ${a?'…':''}${esc(txt.slice(0,j))}<mark>${esc(txt.slice(j,j+t.length))}</mark>${esc(txt.slice(j+t.length))}…`}}return esc(e.sub||'')};
+  return `<p class="eyebrow">Ricerca</p><h1 class="h1">${res.length} risultati per «${esc(S.q)}»</h1>
+  ${res.length?`<div class="rows">${res.slice(0,60).map(([,e])=>`<a class="row hit ${TYPES[e.type].c}" href="#s-${e.id}"><span class="rt">${esc(e.title)} <span class="chip ty ${TYPES[e.type].c}" style="font-size:12px;padding:1px 8px;margin-left:6px">${TYPES[e.type].l}</span></span><span class="rs" style="white-space:normal">${snip(e)}</span><span class="rm">${e.flow?'<span class="fl">Percorso</span>':''}</span></a>`).join('')}</div>`:`<div class="empty">Nessuna scheda contiene «${esc(S.q)}». <a class="lk" href="#crea-${slug(S.q)}">Crea la scheda «${esc(S.q)}»</a></div>`}`;
+}
+function vBackup(){
+  const mine=[...USER.entries()].filter(([,d])=>!d.deleted).length,del=[...USER.entries()].filter(([,d])=>d.deleted);
+  return `<p class="eyebrow">Dati</p><h1 class="h1">Backup e ripristino</h1>
+  <p class="lead">${SYNC.mode==='db'?'Le tue modifiche sono salvate nel tuo spazio privato e le ritrovi su PC e telefono.':'Le modifiche sono salvate solo su questo dispositivo: apri l\'app da claude.ai con il tuo account per sincronizzarle.'} Hai ${mine} schede create o modificate da te.</p>
+  <div class="grid2"><section class="card"><h2 style="font-size:20px;margin-bottom:8px">Esporta</h2><p style="color:var(--mute);font-size:14px;margin:0 0 12px">Copia un file di backup con tutte le tue modifiche. Incollalo in un documento per conservarlo.</p><button class="btn pri" data-act="export">Copia il backup</button><textarea id="exp" readonly style="width:100%;height:90px;margin-top:12px;border:1px solid var(--line);border-radius:9px;background:var(--bg2);font-size:13px;padding:8px" aria-label="Backup"></textarea></section>
+  <section class="card"><h2 style="font-size:20px;margin-bottom:8px">Importa</h2><p style="color:var(--mute);font-size:14px;margin:0 0 12px">Incolla un backup o scegli un file .json. Le schede con lo stesso nome vengono sostituite.</p><textarea id="imp" style="width:100%;height:90px;border:1px solid var(--line);border-radius:9px;background:var(--bg);font-size:13px;padding:8px" aria-label="Incolla backup"></textarea><div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:10px"><button class="btn pri" data-act="import">Importa</button><label class="btn">Scegli file<input type="file" id="impf" accept=".json,application/json" hidden></label></div></section></div>
+  <h2 class="sh">Schede eliminate</h2>${del.length?`<div class="rows">${del.map(([id])=>`<div class="row t-pat" style="grid-template-columns:4px minmax(0,1fr) auto"><span class="rt">${esc(BASE.get(id)?.title||id)}</span><span class="rs">Scheda originale eliminata</span><span class="rm"><button class="btn sm" data-act="restore" data-id="${esc(id)}">Ripristina</button></span></div>`).join('')}</div>`:'<div class="empty">Nessuna scheda eliminata.</div>'}`;
+}
+
+/* ---------- editor ---------- */
+function newDraft(type,id,title){
+  return {_new:true,id:id||'',type,title:title||'',short:'',sub:'',areas:[],tags:[],keys:[],source:'',origin:'user',status:'da-studiare',verified:false,summary:'',ratio:'',images:[],sections:TEMPL[type].map(h=>({h,b:''})),flow:null};
+}
+function openEditor(route){
+  let d;
+  if(route.startsWith('m-')){const e=BYID.get(route.slice(2));if(!e){S.draft=null;return}d=clone({...e,_out:undefined,_h:undefined});delete d._out;delete d._h;d.summary=d.summary||'';d.ratio=d.ratio||'';d.images=d.images||[]}
+  else if(route.startsWith('crea-')){const id=route.slice(5);if(BYID.has(id)){location.hash='#s-'+id;return}d=newDraft(S.newType||'patologia',id,id.replace(/-/g,' ').replace(/^./,c=>c.toUpperCase()))}
+  else d=newDraft(S.newType||'patologia');
+  S.newType=null;S.draft=d;S.etab='contenuto';S.draftKey=LS_DRAFT+(d._new?'nuova-'+(d.id||''):d.id);
+  try{const sv=JSON.parse(localStorage.getItem(S.draftKey)||'null');S.saved=sv&&sv.t>((USER.get(d.id)||{}).updatedAt||0)?sv:null}catch(e){S.saved=null}
+}
+function vEditor(){
+  const d=S.draft;if(!d)return '<h1 class="h1">Scheda non trovata</h1>';
+  const T=TYPES[d.type];
+  const areasAll=[...new Set(ALL.flatMap(e=>e.areas||[]))];
+  let body='';
+  if(S.etab==='contenuto'){
+    body=`<div class="g"><label class="f">Tipo<select data-f="type">${Object.entries(TYPES).map(([k,v])=>`<option value="${k}" ${d.type===k?'selected':''}>${v.l}</option>`).join('')}</select></label>
+     <label class="f" style="grid-column:span 2">Titolo<input type="text" data-f="title" value="${esc(d.title)}" placeholder="Es. Polmonite da aspirazione"></label></div>
+    <div class="g"><label class="f">Titolo breve<input type="text" data-f="short" value="${esc(d.short)}" placeholder="Usato nei link"></label><label class="f" style="grid-column:span 2">Sottotitolo<input type="text" data-f="sub" value="${esc(d.sub)}" placeholder="Una riga di sintesi"></label></div>
+    <div class="g"><label class="f">Aree (separate da virgola)<input type="text" data-f="areas" list="dl-areas" value="${esc(csv(d.areas))}"></label><label class="f">Tag<input type="text" data-f="tags" value="${esc(csv(d.tags))}" placeholder="urgenza, infezione…"></label><label class="f">Parole chiave per la ricerca<input type="text" data-f="keys" value="${esc(csv(d.keys))}" placeholder="sinonimi, sigle"></label></div>
+    <datalist id="dl-areas">${areasAll.map(a=>`<option value="${esc(a)}">`).join('')}</datalist>
+    <div class="g"><label class="f">Stato di studio<select data-f="status">${Object.entries(STATUS).map(([k,v])=>`<option value="${k}" ${d.status===k?'selected':''}>${v}</option>`).join('')}</select></label><label class="f">Fonte<input type="text" data-f="source" value="${esc(d.source)}" placeholder="Es. ESC 2023, Harrison 21ª ed."></label><label class="chk"><input type="checkbox" data-f="verified" ${d.verified?'checked':''}> Verificata sulle fonti</label></div>
+    ${d._new?`<div class="g"><label class="f">Nome del collegamento (ID)<input type="text" data-f="id" value="${esc(d.id)}" placeholder="${esc(slug(d.title||'nome-scheda'))}"></label></div>`:''}
+    <label class="f" style="margin-bottom:16px">In sintesi (3–5 righe: cosa ricordare a colpo d'occhio)<textarea data-f="summary" style="min-height:90px">${esc(d.summary)}</textarea></label>
+    <div class="help">Scrivi <code>- testo</code> per un elenco, <code>**grassetto**</code>, <code>!! testo</code> per una red flag, <code>&gt; testo</code> per una nota, <code>## Titolo</code> per un sottotitolo. Collega altre schede con <code>[[id-scheda]]</code> o <code>[[id-scheda|testo]]</code>, oppure usa il pulsante qui sotto.</div>
+    ${d.sections.map((s,i)=>`<div class="secE"><div class="hd"><input type="text" data-s="${i}" data-k="h" value="${esc(s.h)}" aria-label="Titolo sezione"><button class="ib" data-act="smove" data-i="${i}" data-d="-1" aria-label="Sposta su">↑</button><button class="ib" data-act="smove" data-i="${i}" data-d="1" aria-label="Sposta giù">↓</button><button class="ib" data-act="sdel" data-i="${i}" aria-label="Elimina sezione">✕</button></div><textarea data-s="${i}" data-k="b" aria-label="Testo della sezione ${esc(s.h)}">${esc(s.b)}</textarea></div>`).join('')}
+    <div style="display:flex;flex-wrap:wrap;gap:10px"><button class="btn" data-act="sadd">+ Sezione</button><button class="btn" data-act="stempl">Aggiungi sezioni modello</button><button class="btn" data-act="pick">Inserisci collegamento</button></div>`;
+  }else if(S.etab==='ragionamento'){
+    body=`<div class="help">La parte discorsiva, come in un libro: <b>fisiopatologia e ragionamento</b>. Spiega il perché dei sintomi, degli esami e delle scelte terapeutiche. Usa <code>## Titolo</code> per dividere in paragrafi.</div>
+    <textarea data-f="ratio" style="min-height:420px;font-size:16px" aria-label="Fisiopatologia e ragionamento">${esc(d.ratio)}</textarea>
+    <div style="margin-top:10px"><button class="btn" data-act="pick">Inserisci collegamento</button></div>`;
+  }else if(S.etab==='immagini'){
+    body=`<div class="help">Carica ecografie, ECG, radiografie, schemi o foto dei tuoi appunti (JPG, PNG, WebP o SVG, massimo 20 MB). Usa immagini tue o di cui hai i diritti.</div>
+    ${d.images.map((im,i)=>`<div class="imgE"><img src="${esc(imgSrc(im))}" alt=""><label class="f">Didascalia<input type="text" data-img="${i}" value="${esc(im.caption)}"></label><button class="ib" data-act="idel" data-i="${i}" aria-label="Rimuovi immagine">✕</button></div>`).join('')||'<div class="empty" style="margin-bottom:12px">Nessuna immagine.</div>'}
+    <label class="btn pri">Carica immagine<input type="file" id="imgf" accept="image/png,image/jpeg,image/webp,image/svg+xml" hidden multiple></label> <span id="upst" style="color:var(--mute);font-size:14px;margin-left:8px"></span>`;
+  }else if(S.etab==='percorso'){
+    if(!d.flow)body=`<div class="empty"><p style="margin:0 0 12px">Questa scheda non ha ancora un percorso diagnostico.</p><button class="btn pri" data-act="fcreate">Crea un percorso</button></div>`;
+    else{
+      const ids=Object.keys(d.flow.nodes);
+      body=`<div class="help">Ogni nodo è un passo: una <b>domanda</b> (reperto obiettivo, esame), un'<b>ipotesi</b> diagnostica, un'<b>azione</b> o un'<b>urgenza</b>. Le uscite collegano i nodi: «Se trovi…» → nodo successivo. Controlla il risultato in Anteprima.</div>
+      ${ids.map(nid=>{const n=d.flow.nodes[nid];return `<div class="nodeE k-${esc(n.kind)}"><div class="hd"><b>${d.flow.start===nid?'<span class="startb">Inizio</span> ':''}${esc(n.title||'Nodo senza titolo')}</b><span style="display:flex;gap:8px">${d.flow.start!==nid?`<button class="btn sm" data-act="nstart" data-n="${esc(nid)}">Imposta come inizio</button>`:''}<button class="btn sm dan" data-act="ndel" data-n="${esc(nid)}">Elimina</button></span></div>
+        <div class="g"><label class="f">Tipo<select data-n="${esc(nid)}" data-k="kind">${Object.entries(KINDS).map(([k,v])=>`<option value="${k}" ${n.kind===k?'selected':''}>${v}</option>`).join('')}</select></label><label class="f">Etichetta passo<input type="text" data-n="${esc(nid)}" data-k="step" value="${esc(n.step)}" placeholder="Step 1"></label></div>
+        <label class="f" style="margin-bottom:10px">Titolo / domanda<input type="text" data-n="${esc(nid)}" data-k="title" value="${esc(n.title)}"></label>
+        <label class="f" style="margin-bottom:10px">Sintesi<input type="text" data-n="${esc(nid)}" data-k="text" value="${esc(n.text)}"></label>
+        <label class="f" style="margin-bottom:10px">Dettagli (reperti, esami, terapia)<textarea data-n="${esc(nid)}" data-k="detail">${esc(n.detail)}</textarea></label>
+        <label class="f" style="margin-bottom:10px">Red flag<input type="text" data-n="${esc(nid)}" data-k="red" value="${esc(n.red)}"></label>
+        <label class="f" style="margin-bottom:12px">Perché (il ragionamento dietro questo passo)<input type="text" data-n="${esc(nid)}" data-k="why" value="${esc(n.why||'')}"></label>
+        <div style="font-size:14px;font-weight:600;color:var(--mute);margin-bottom:6px">Uscite</div>
+        ${n.options.map((o,j)=>`<div class="optE"><input type="text" data-n="${esc(nid)}" data-o="${j}" data-k="label" value="${esc(o.label)}" placeholder="Se trovi…" aria-label="Etichetta uscita"><select data-n="${esc(nid)}" data-o="${j}" data-k="to" aria-label="Nodo di destinazione"><option value="">— vai a —</option>${ids.filter(x=>x!==nid).map(x=>`<option value="${esc(x)}" ${o.to===x?'selected':''}>${esc(d.flow.nodes[x].title||x)}</option>`).join('')}<option value="__new">+ Nuovo nodo</option></select><button class="ib" data-act="odel" data-n="${esc(nid)}" data-o="${j}" aria-label="Elimina uscita">✕</button></div>`).join('')}
+        <button class="btn sm" data-act="oadd" data-n="${esc(nid)}">+ Uscita</button></div>`}).join('')}
+      <div style="display:flex;flex-wrap:wrap;gap:10px"><button class="btn" data-act="nadd">+ Nodo</button><button class="btn" data-act="pick">Inserisci collegamento</button><button class="btn dan" data-act="fremove">Rimuovi il percorso</button></div>`;
+    }
+  }else{
+    const e={...d,id:d.id||'anteprima'};
+    body=`<div class="${T.c}">${e.summary?`<div class="sum"><b>In sintesi</b><div class="md">${md(e.summary)}</div></div>`:''}${e.sections.filter(s=>s.b.trim()).map(s=>`<section class="sec"><h2>${esc(s.h)}</h2><div class="md">${md(s.b)}</div></section>`).join('')||'<div class="empty">Nessun testo.</div>'}${e.ratio?`<h2 class="sh">Ragionamento</h2><div class="md long">${md(e.ratio)}</div>`:''}${d.flow?`<h2 class="sh">Percorso</h2>${mapHTML(e)}`:''}${d.images.length?`<h2 class="sh">Immagini</h2>${gallery(d.images)}`:''}</div>`;
+  }
+  const isBase=!d._new&&BASE.has(d.id),hasUser=!d._new&&USER.has(d.id);
+  return `<div class="ed ${T.c}"><p class="eyebrow">${d._new?'Nuova scheda':'Modifica'}</p><h1 class="h1">${esc(d.title||'Senza titolo')}</h1>
+  ${S.saved?`<div class="banner"><span>Hai una bozza non salvata del ${new Date(S.saved.t).toLocaleString('it-IT')}.</span><button class="btn sm pri" data-act="drestore">Ripristina</button><button class="btn sm" data-act="ddiscard">Scarta</button></div>`:''}
+  <div class="tbar">${[['contenuto','Contenuto'],['ragionamento','Ragionamento'],['percorso','Percorso'+(d.flow?' ('+Object.keys(d.flow.nodes).length+')':'')],['immagini','Immagini'+(d.images.length?' ('+d.images.length+')':'')],['anteprima','Anteprima']].map(([k,l])=>`<button class="${S.etab===k?'on':''}" data-act="etab" data-t="${k}">${l}</button>`).join('')}</div>
+  ${body}
+  <div class="edbar"><button class="btn pri" data-act="save">Salva</button><a class="btn" href="${d._new?'#':'#s-'+esc(d.id)}" data-act="cancel">Annulla</a>${isBase&&hasUser?'<button class="btn" data-act="revert">Ripristina originale</button>':''}${!d._new?'<button class="btn dan" data-act="del">Elimina</button>':''}</div></div>`;
+}
+let draftTimer=null;
+function draftChanged(){clearTimeout(draftTimer);draftTimer=setTimeout(()=>{try{localStorage.setItem(S.draftKey,JSON.stringify({t:Date.now(),d:S.draft}))}catch(e){}},600)}
+function clearDraft(){clearTimeout(draftTimer);try{localStorage.removeItem(S.draftKey)}catch(e){}}
+function nodeId(f){let i=Object.keys(f.nodes).length+1;while(f.nodes['n'+i])i++;return 'n'+i}
+function newNode(){return {kind:'ipotesi',step:'',title:'',text:'',detail:'',red:'',why:'',options:[]}}
+async function saveDraft(){
+  const d=S.draft;if(!d.title.trim()){toast('Serve un titolo');return}
+  let id=d._new?slug(d.id||d.title):d.id;
+  if(d._new&&BYID.has(id)){let k=2;while(BYID.has(id+'-'+k))k++;id=id+'-'+k}
+  if(d.flow){for(const n of Object.values(d.flow.nodes))n.options=n.options.filter(o=>o.to&&d.flow.nodes[o.to]);if(!d.flow.nodes[d.flow.start])d.flow.start=Object.keys(d.flow.nodes)[0];if(!d.flow.start)d.flow=null}
+  const doc={id,type:d.type,title:d.title.trim(),short:(d.short||'').trim(),sub:(d.sub||'').trim(),areas:d.areas,tags:d.tags,keys:d.keys,source:d.source||'',origin:d.origin||'user',status:d.status,verified:!!d.verified,summary:d.summary||'',ratio:d.ratio||'',images:d.images||[],sections:d.sections.filter(s=>s.h.trim()||s.b.trim()),flow:d.flow};
+  clearDraft();S.draft=null;await putDoc(id,doc);toast('Scheda salvata');location.hash='#s-'+id;if(S.route==='s-'+id)refresh();
+}
+
+/* ---------- router ---------- */
+function refresh(fromSync){
+  const r=S.route;
+  navHTML(r.startsWith('s-')||r.startsWith('m-')?(TYPES[BYID.get(r.slice(2))?.type]?.r||''):r.startsWith('area-')?'':r);
+  const editing=r.startsWith('m-')||r==='nuova'||r.startsWith('crea-');
+  if(fromSync&&editing)return;
+  const y=fromSync?scrollY:0;
+  let h;
+  if(S.q)h=vSearch();
+  else if(editing)h=vEditor();
+  else if(r==='')h=vHome();
+  else if(ROUTE2TYPE[r])h=vList(ROUTE2TYPE[r]);
+  else if(r==='percorsi')h=vFlows();
+  else if(r==='backup')h=vBackup();
+  else if(r.startsWith('area-'))h=vArea(r.slice(5));
+  else if(r.startsWith('s-'))h=vEntry(r.slice(2));
+  else h=vHome();
+  $('#main').innerHTML=h;
+  if(fromSync)scrollTo(0,y);
+}
+function onHash(){
+  const r=decodeURIComponent(location.hash.slice(1));
+  const prev=S.route;S.route=r;S.q='';$('#q1').value='';$('#q2').value='';
+  if(r.startsWith('s-')&&prev!==r){S.mode='scheda';S.open=new Set();S.hl=null;S.wiz=null;if(BYID.has(r.slice(2)))setL(LS_REC,[r.slice(2),...getL(LS_REC).filter(x=>x!==r.slice(2))].slice(0,12))}
+  if(ROUTE2TYPE[r]&&prev!==r){S.fArea='';S.fStatus=''}
+  if(r.startsWith('m-')||r==='nuova'||r.startsWith('crea-'))openEditor(r);
+  refresh();scrollTo(0,0);
+}
+
+/* ---------- eventi ---------- */
+function rerenderEditor(){const y=scrollY;$('#main').innerHTML=vEditor();scrollTo(0,y);draftChanged()}
+document.addEventListener('click',async ev=>{
+  const b=ev.target.closest('[data-act]');if(!b)return;const a=b.dataset.act,d=S.draft;
+  const cur=()=>BYID.get(S.route.slice(2));
+  switch(a){
+    case 'new':S.newType=b.dataset.type||ROUTE2TYPE[S.route]||'patologia';if(location.hash==='#nuova'){openEditor('nuova');refresh()}else location.hash='#nuova';break;
+    case 'start':S.mode='guidato';S.wiz=null;refresh();scrollTo(0,0);break;
+    case 'fav':{const id=cur().id,l=getL(LS_FAV);setL(LS_FAV,l.includes(id)?l.filter(x=>x!==id):[id,...l]);const y=scrollY;refresh();scrollTo(0,y);break}
+    case 'farea':S.fArea=b.dataset.v;refresh();break;
+    case 'mode':S.mode=b.dataset.m;refresh();break;
+    case 'toc':document.getElementById('sec-'+b.dataset.i)?.scrollIntoView({behavior:'smooth'});break;
+    case 'tnode':{const k=cur().id+'/'+b.dataset.n;S.open.has(k)?S.open.delete(k):S.open.add(k);const y=scrollY;refresh();scrollTo(0,y);break}
+    case 'gonode':{S.hl=b.dataset.n;refresh();const el=document.getElementById('node-'+b.dataset.n);el&&el.scrollIntoView({behavior:'smooth',block:'center'});break}
+    case 'wgo':S.wiz.hist.push(S.wiz.cur);S.wiz.cur=b.dataset.to;refresh();break;
+    case 'wback':if(S.wiz.hist.length){S.wiz.cur=S.wiz.hist.pop();refresh()}break;
+    case 'wreset':S.wiz=null;refresh();break;
+    case 'wjump':{const i=+b.dataset.i;S.wiz.cur=S.wiz.hist[i];S.wiz.hist=S.wiz.hist.slice(0,i);refresh();break}
+    case 'verify':{const e=cur();const doc=clone(e);delete doc._out;delete doc._h;doc.verified=!e.verified;await putDoc(e.id,doc);refresh();break}
+    case 'export':{const t=JSON.stringify({app:'medflow-studio',version:1,exported:new Date().toISOString(),docs:Object.fromEntries(USER)},null,1);$('#exp').value=t;try{await navigator.clipboard.writeText(t);toast('Backup copiato')}catch(e){$('#exp').select();toast('Seleziona il testo e copialo')}break}
+    case 'import':importText($('#imp').value);break;
+    case 'restore':await delDoc(b.dataset.id);toast('Scheda ripristinata');refresh();break;
+    case 'etab':S.etab=b.dataset.t;rerenderEditor();break;
+    case 'sadd':d.sections.push({h:'Nuova sezione',b:''});rerenderEditor();break;
+    case 'stempl':{const have=new Set(d.sections.map(s=>s.h));TEMPL[d.type].forEach(h=>{if(!have.has(h))d.sections.push({h,b:''})});rerenderEditor();break}
+    case 'smove':{const i=+b.dataset.i,j=i+ +b.dataset.d;if(j<0||j>=d.sections.length)break;[d.sections[i],d.sections[j]]=[d.sections[j],d.sections[i]];rerenderEditor();break}
+    case 'sdel':d.sections.splice(+b.dataset.i,1);rerenderEditor();break;
+    case 'fcreate':d.flow={start:'n1',nodes:{n1:{...newNode(),kind:'domanda',step:'Step 1',title:'Qual è il reperto principale?'}}};rerenderEditor();break;
+    case 'fremove':modal(`<h2>Rimuovere il percorso?</h2><p>Tutti i nodi di questo percorso verranno eliminati quando salvi.</p><div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn dan" data-act="fremove-ok">Rimuovi</button><button class="btn" data-act="close">Annulla</button></div>`);break;
+    case 'fremove-ok':d.flow=null;closeModal();rerenderEditor();break;
+    case 'nadd':{const id=nodeId(d.flow);d.flow.nodes[id]=newNode();rerenderEditor();break}
+    case 'nstart':d.flow.start=b.dataset.n;rerenderEditor();break;
+    case 'ndel':{const id=b.dataset.n;delete d.flow.nodes[id];for(const n of Object.values(d.flow.nodes))n.options=n.options.filter(o=>o.to!==id);if(d.flow.start===id)d.flow.start=Object.keys(d.flow.nodes)[0]||'';if(!d.flow.start)d.flow=null;rerenderEditor();break}
+    case 'oadd':d.flow.nodes[b.dataset.n].options.push({label:'',to:''});rerenderEditor();break;
+    case 'odel':d.flow.nodes[b.dataset.n].options.splice(+b.dataset.o,1);rerenderEditor();break;
+    case 'pick':openPicker();break;
+    case 'zoom':{const m=modal(`<img alt=""><p style="margin:10px 4px 0;color:var(--mute)"></p><div style="margin-top:10px"><button class="btn" data-act="close">Chiudi</button></div>`);m.classList.add('zoom');m.querySelector('img').src=b.dataset.src;m.querySelector('p').textContent=b.dataset.cap||'';break}
+    case 'idel':d.images.splice(+b.dataset.i,1);rerenderEditor();break;
+    case 'pickgo':insertLink(b.dataset.id);closeModal();break;
+    case 'close':closeModal();break;
+    case 'save':await saveDraft();break;
+    case 'cancel':clearDraft();S.draft=null;break;
+    case 'drestore':S.draft=S.saved.d;S.saved=null;rerenderEditor();break;
+    case 'ddiscard':S.saved=null;clearDraft();rerenderEditor();break;
+    case 'revert':modal(`<h2>Ripristinare l'originale?</h2><p>Le tue modifiche a questa scheda verranno perse e tornerà la versione importata.</p><div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn dan" data-act="revert-ok">Ripristina</button><button class="btn" data-act="close">Annulla</button></div>`);break;
+    case 'revert-ok':{const id=d.id;closeModal();clearDraft();S.draft=null;await delDoc(id);location.hash='#s-'+id;break}
+    case 'del':modal(`<h2>Eliminare «${esc(d.title)}»?</h2><p>${BASE.has(d.id)?'Potrai ripristinarla dalla pagina Backup.':'La scheda verrà cancellata definitivamente. I collegamenti che la citano diventeranno «da scrivere».'}</p><div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn dan" data-act="del-ok">Elimina</button><button class="btn" data-act="close">Annulla</button></div>`);break;
+    case 'del-ok':{const id=d.id;closeModal();clearDraft();S.draft=null;if(BASE.has(id))await putDoc(id,{id,deleted:true});else await delDoc(id);toast('Scheda eliminata');location.hash='#';break}
+  }
+});
+document.addEventListener('input',ev=>{
+  const t=ev.target;
+  if(t.id==='q1'||t.id==='q2'){S.q=t.value.trim();(t.id==='q1'?$('#q2'):$('#q1')).value=t.value;refresh();return}
+  if(t.id==='pq'){renderPick(t.value);return}
+  const d=S.draft;if(!d||!t.closest('.ed'))return;
+  if(t.dataset.f){const f=t.dataset.f;
+    if(f==='verified')d.verified=t.checked;else if(['areas','tags','keys'].includes(f))d[f]=uncsv(t.value);
+    else if(f==='type'){const empty=d.sections.every(s=>!s.b.trim());d.type=t.value;if(empty)d.sections=TEMPL[d.type].map(h=>({h,b:''}));draftChanged();rerenderEditor();return}
+    else d[f]=t.value;}
+  else if(t.dataset.img!==undefined)d.images[+t.dataset.img].caption=t.value;
+  else if(t.dataset.s!==undefined)d.sections[+t.dataset.s][t.dataset.k]=t.value;
+  else if(t.dataset.n){const n=d.flow.nodes[t.dataset.n];
+    if(t.dataset.o!==undefined){const o=n.options[+t.dataset.o];
+      if(t.dataset.k==='to'&&t.value==='__new'){const id=nodeId(d.flow);d.flow.nodes[id]=newNode();o.to=id;rerenderEditor();return}
+      o[t.dataset.k]=t.value;if(t.dataset.k==='to'){rerenderEditor();return}}
+    else{n[t.dataset.k]=t.value;if(t.dataset.k==='kind'){rerenderEditor();return}}}
+  draftChanged();
+});
+document.addEventListener('change',async ev=>{
+  const t=ev.target;
+  if(t.dataset.act==='fstatus'){S.fStatus=t.value;refresh();return}
+  if(t.dataset.act==='status'){const e=BYID.get(S.route.slice(2));const doc=clone(e);delete doc._out;delete doc._h;doc.status=t.value;await putDoc(e.id,doc);toast('Stato aggiornato');refresh();return}
+  if(t.id==='impf'&&t.files[0]){importText(await t.files[0].text());t.value=''}
+  if(t.id==='imgf'&&t.files.length){
+    const st=$('#upst'),A=window.claude&&claude.use?await claude.use('assets'):null;
+    if(!A){st.textContent='Caricamento non disponibile qui: apri l\'app da claude.ai con il tuo account.';return}
+    const d=S.draft;let ok=0;
+    for(const f of t.files){st.textContent='Caricamento di '+f.name+'…';try{const r=await A.upload(f);d.images.push({id:r.id,url:r.url,caption:f.name.replace(/\.[^.]+$/,'')});ok++}catch(e){st.textContent='Errore: '+(e&&e.message?e.message:'caricamento non riuscito')}}
+    if(ok){rerenderEditor();toast(ok+' immagini caricate: ricordati di salvare')}
+  }
+});
+document.addEventListener('focusin',ev=>{if(ev.target.matches('.ed textarea,.ed input[type=text]'))S.lastTa=ev.target});
+document.addEventListener('keydown',ev=>{if(ev.key==='Escape')closeModal()});
+document.addEventListener('toggle',ev=>{const d=ev.target;if(d.matches&&d.matches('details.dd')){const k=d.dataset.k,l=getL('medflow2_dd').filter(x=>x!==k);setL('medflow2_dd',d.open?[...l,k]:l)}},true);
+function openPicker(){modal(`<h2>Inserisci collegamento</h2><input id="pq" type="search" placeholder="Cerca una scheda o scrivi un nome nuovo" style="width:100%;height:44px;border:1px solid var(--line);border-radius:9px;padding:0 12px;font-size:16px;background:var(--bg)" autocomplete="off"><div class="pick" id="plist"></div>`);renderPick('');setTimeout(()=>$('#pq').focus(),30)}
+function renderPick(q){
+  const n=norm(q.trim());const l=(n?ALL.filter(e=>e._h.t.includes(n)||e._h.k.includes(n)):ALL).slice(0,12);
+  let h=l.map(e=>`<button data-act="pickgo" data-id="${e.id}" class="${TYPES[e.type].c}"><i></i><span><b>${esc(e.title)}</b><br><small style="color:var(--mute)">${TYPES[e.type].l} · [[${e.id}]]</small></span></button>`).join('');
+  if(n&&!BYID.has(slug(q)))h+=`<button data-act="pickgo" data-id="${slug(q)}"><i style="background:var(--red)"></i><span><b>Nuova scheda «${esc(q.trim())}»</b><br><small style="color:var(--mute)">Il link resterà rosso finché non la scrivi · [[${slug(q)}]]</small></span></button>`;
+  $('#plist').innerHTML=h||'<p style="color:var(--mute)">Nessuna scheda.</p>';
+}
+function insertLink(id){
+  const ta=S.lastTa;const tag=`[[${id}]]`;
+  if(!ta||!document.body.contains(ta)){navigator.clipboard?.writeText(tag).catch(()=>{});toast('Collegamento '+tag+' copiato: incollalo nel testo');return}
+  const s=ta.selectionStart??ta.value.length,e=ta.selectionEnd??s;ta.value=ta.value.slice(0,s)+tag+ta.value.slice(e);ta.focus();ta.setSelectionRange(s+tag.length,s+tag.length);ta.dispatchEvent(new Event('input',{bubbles:true}));
+}
+async function importText(txt){
+  let o;try{o=JSON.parse(txt)}catch(e){toast('Il testo non è un backup valido');return}
+  const docs=o&&o.docs;if(!docs||typeof docs!=='object'){toast('Backup non riconosciuto');return}
+  let n=0;for(const[id,d]of Object.entries(docs)){if(!/^[a-z0-9\-]+$/.test(id)||!d||typeof d!=='object')continue;if(!d.deleted&&(!d.title||!Array.isArray(d.sections)))continue;await putDoc(id,{...d,id});n++}
+  toast(n+' schede importate');refresh();
+}
+
+/* ---------- avvio ---------- */
+window.addEventListener('hashchange',onHash);
+loadLocal();
+fetch('base.json').then(r=>{if(!r.ok)throw 0;return r.json()}).then(l=>{try{localStorage.setItem('medflow2_base',JSON.stringify(l))}catch(e){}return l}).catch(()=>{try{const c=JSON.parse(localStorage.getItem('medflow2_base')||'null');if(c)return c}catch(e){}throw 0}).then(list=>{BASE=new Map(list.map(e=>[e.id,e]));rebuild();onHash();initDb()}).catch(()=>{$('#main').innerHTML='<h1 class="h1">Impossibile caricare le schede</h1><p class="lead">Ricarica la pagina.</p>'});
+}
+</script>
+</body>
+</html>
